@@ -2928,6 +2928,15 @@ bit_read_T (Bit_Chain *restrict dat)
    until OOM. Cap the measured string so garbage stays bounded.
  */
 #define BIT_CONVERT_TU_MAX_CHARS (1024 * 1024)
+/* GH #1367 (upstream): lone UTF-16 surrogates are replaced with U+FFFD so the
+   output is always well-formed UTF-8. */
+#define NO_LONE_SURROGATE(c)                                                  \
+  do                                                                          \
+    {                                                                         \
+      if ((c) >= 0xD800 && (c) <= 0xDFFF)                                     \
+        (c) = 0xFFFD;                                                         \
+    }                                                                         \
+  while (0)
 char *
 bit_convert_TU (const BITCODE_TU restrict wstr)
 {
@@ -3026,10 +3035,11 @@ bit_convert_TU (const BITCODE_TU restrict wstr)
         else /* if (c < 0x10000) */
           {  /* windows ucs-2 has no D800-DC00 surrogate pairs. go straight up
               */
-            /*if (i+3 > len) {
-              str = realloc(str, i+3);
-              len = i+2;
-            }*/
+            /* GH #1367 (upstream): a lone UTF-16 surrogate must not be
+               encoded as if it were a real codepoint — the result is
+               ill-formed UTF-8 that breaks every downstream consumer.
+               Replace it with U+FFFD like upstream does. */
+            NO_LONE_SURROGATE (c);
             str[i++] = (c >> 12) | 0xE0;
             str[i++] = ((c >> 6) & 0x3F) | 0x80;
             str[i++] = (c & 0x3F) | 0x80;
