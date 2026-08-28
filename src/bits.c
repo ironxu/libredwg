@@ -2922,7 +2922,12 @@ bit_read_T (Bit_Chain *restrict dat)
 
 /* converts UCS-2LE to UTF-8.
    first pass to get the dest len. single malloc.
+   VENDOR HARDENING (cad-viewer-cpp): partially decoded R2007 files can hand
+   us TU strings without a proper NUL terminator. The unbounded `while (*tmp)`
+   scan then walks the whole heap, computing a gigantic len and allocating
+   until OOM. Cap the measured string so garbage stays bounded.
  */
+#define BIT_CONVERT_TU_MAX_CHARS (1024 * 1024)
 char *
 bit_convert_TU (const BITCODE_TU restrict wstr)
 {
@@ -2939,7 +2944,7 @@ bit_convert_TU (const BITCODE_TU restrict wstr)
     {
       unsigned char *b = (unsigned char *)wstr;
       c = TU_to_int (b);
-      while (c)
+      while (c && len < BIT_CONVERT_TU_MAX_CHARS)
         {
           len++;
           if (c >= 0x80)
@@ -2954,7 +2959,7 @@ bit_convert_TU (const BITCODE_TU restrict wstr)
     }
   else
 #endif
-    while ((c = *tmp++))
+    while ((c = *tmp++) && len < BIT_CONVERT_TU_MAX_CHARS)
       {
         len++;
         if (c >= 0x80)
